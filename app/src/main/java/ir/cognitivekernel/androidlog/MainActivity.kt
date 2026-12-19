@@ -20,6 +20,7 @@ class MainActivity : Activity() {
     private lateinit var apiUrl: EditText
     private lateinit var token: EditText
     private lateinit var status: TextView
+    private var observerRegistered = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         status.text = if (granted) "دسترسی به گزارش تماس فعال شد." else "برای ثبت تماس ازدست‌رفته، مجوز گزارش تماس لازم است."
         if (granted) startCollection()
@@ -69,13 +70,20 @@ class MainActivity : Activity() {
     private fun textInputTypePassword(): Int = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
 
     private fun startCollection() {
-        contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
+        registerCallLogObserver()
         enqueueSync()
         val request = PeriodicWorkRequestBuilder<SyncWorker>(15, java.util.concurrent.TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("missed-call-sync", ExistingPeriodicWorkPolicy.KEEP, request)
         status.text = "ثبت محلی فعال است؛ همگام‌سازی هنگام اتصال Wi-Fi انجام می‌شود."
+    }
+
+    private fun registerCallLogObserver() {
+        if (!observerRegistered) {
+            contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
+            observerRegistered = true
+        }
     }
 
     private fun enqueueSync() {
@@ -88,13 +96,16 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
-            contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
+            registerCallLogObserver()
             enqueueSync()
         }
     }
 
     override fun onPause() {
-        try { contentResolver.unregisterContentObserver(observer) } catch (_: Exception) {}
+        if (observerRegistered) {
+            contentResolver.unregisterContentObserver(observer)
+            observerRegistered = false
+        }
         super.onPause()
     }
 }
