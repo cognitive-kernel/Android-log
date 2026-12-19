@@ -26,7 +26,7 @@
 2. فایل `server/schema.sql` را روی همان دیتابیس اجرا کنید.
 3. `server/grants.example.sql` را پس از جایگزینی رمز قوی و محدودکردن Host اجرا کنید تا کاربر محدود `android_log_app` ساخته شود.
 4. `server/config.example.php` را به `server/config.php` کپی کنید و DSN، کاربر، رمز و یک API Token تصادفی بلند را تنظیم کنید. این فایل در Git نادیده گرفته می‌شود.
-5. کاربر MySQL فقط روی جدول `android_missed_calls` دسترسی `INSERT` و `SELECT` دارد؛ هیچ دسترسی تغییردهنده‌ای به جدول‌های CDR لازم نیست.
+5. کاربر `android_log_app` فقط روی جدول `android_missed_calls` دسترسی `INSERT` و `SELECT` دارد. برای اینکه گزارش Issabel فعلی با حساب فقط‌خواندنی `cdr_report` نیز بتواند جدول جدید را نمایش دهد، خط GRANT توضیح‌داده‌شده در `server/grants.example.sql` را با Host واقعی همان حساب اجرا کنید. هیچ دسترسی تغییردهنده‌ای به جدول‌های CDR لازم نیست.
 6. پوشه `server` را روی وب‌سرور PHP با افزونه‌های `pdo_mysql` و `intl` منتشر کنید. دسترسی مستقیم وب به `config.php` را مسدود کنید و فقط HTTPS ارائه دهید.
 7. مسیر گزارش: `https://YOUR-HOST/PATH/report.php`
 8. آدرس پایه‌ای که در اپ وارد می‌شود باید پوشه‌ای باشد که زیر آن مسیر `api/missed-calls.php` وجود دارد؛ برای مثال `https://YOUR-HOST/PATH`. در اپ همان API Token پیکربندی‌شده در سرور را وارد کنید.
