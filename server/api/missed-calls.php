@@ -16,8 +16,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     exit;
 }
 
-// Apache/PHP configurations expose the Authorization header through different
-// server variables. Check the standard variable and common fallbacks.
+// Apache/PHP configurations expose Authorization through different server variables.
 $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
 if ($auth === '' && function_exists('getallheaders')) {
     $headers = getallheaders();
@@ -31,7 +30,7 @@ if ($auth === '' && function_exists('getallheaders')) {
 
 $expectedToken = trim((string)($config['api_token'] ?? ''));
 $providedToken = '';
-if (preg_match('/^Bearer\\s+(.+)$/i', trim($auth), $matches) === 1) {
+if (preg_match('/^Bearer\s+(.+)$/i', trim($auth), $matches) === 1) {
     $providedToken = trim($matches[1]);
 }
 
