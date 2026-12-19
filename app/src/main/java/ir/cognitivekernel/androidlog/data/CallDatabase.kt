@@ -2,6 +2,8 @@ package ir.cognitivekernel.androidlog.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "missed_calls", indices = [Index(value = ["callLogId"], unique = true)])
 data class MissedCall(
@@ -11,7 +13,9 @@ data class MissedCall(
     val callerNumber: String,
     val callerName: String?,
     val callTimeEpochMs: Long,
-    val synced: Boolean = false
+    val synced: Boolean = false,
+    val direction: String = "INCOMING",
+    val status: String = "MISSED"
 )
 
 @Dao
@@ -22,13 +26,24 @@ interface MissedCallDao {
     @Query("SELECT COUNT(*) FROM missed_calls") suspend fun count(): Int
 }
 
-@Database(entities = [MissedCall::class], version = 1, exportSchema = true)
+@Database(entities = [MissedCall::class], version = 2, exportSchema = true)
 abstract class CallDatabase : RoomDatabase() {
     abstract fun missedCallDao(): MissedCallDao
+
     companion object {
         @Volatile private var INSTANCE: CallDatabase? = null
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE missed_calls ADD COLUMN direction TEXT NOT NULL DEFAULT 'INCOMING'")
+                db.execSQL("ALTER TABLE missed_calls ADD COLUMN status TEXT NOT NULL DEFAULT 'MISSED'")
+            }
+        }
+
         fun get(context: Context): CallDatabase = INSTANCE ?: synchronized(this) {
-            INSTANCE ?: Room.databaseBuilder(context.applicationContext, CallDatabase::class.java, "android-log.db").build().also { INSTANCE = it }
+            INSTANCE ?: Room.databaseBuilder(
+                context.applicationContext, CallDatabase::class.java, "android-log.db"
+            ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
         }
     }
 }

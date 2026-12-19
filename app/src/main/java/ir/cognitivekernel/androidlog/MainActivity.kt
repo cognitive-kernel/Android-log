@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.CallLog
-import android.view.Gravity
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,12 +20,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var token: EditText
     private lateinit var status: TextView
     private var observerRegistered = false
+
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         status.text = if (granted) "دسترسی به گزارش تماس فعال شد." else "برای ثبت تماس ازدست‌رفته، مجوز گزارش تماس لازم است."
         if (granted) startCollection()
     }
+
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) { enqueueSync() }
+        override fun onChange(selfChange: Boolean) { enqueueCollection() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,27 +38,31 @@ class MainActivity : ComponentActivity() {
         layout.addView(TextView(this).apply { text = "شماره صاحب خط (در اولین اجرا ثبت شود)" })
         owner = field(prefs.getString("owner_number", "").orEmpty(), "مثلاً 0912...")
         layout.addView(owner)
-        layout.addView(TextView(this).apply { text = "آدرس پایه سرویس PHP (HTTPS)" })
-        apiUrl = field(prefs.getString("api_url", "").orEmpty(), "https://example.com/call-log")
+        layout.addView(TextView(this).apply { text = "آدرس پایه سرور داخلی (IP و مسیر سرویس PHP)" })
+        apiUrl = field(prefs.getString("api_url", "").orEmpty(), "http://192.168.1.76:8080/Android-Log/server")
         layout.addView(apiUrl)
         layout.addView(TextView(this).apply { text = "کلید دسترسی API" })
         token = field(prefs.getString("api_token", "").orEmpty(), "API token")
-        token.inputType =  textInputTypePassword()
+        token.inputType = textInputTypePassword()
         layout.addView(token)
         val save = Button(this).apply { text = "ذخیره تنظیمات و فعال‌سازی" }
         layout.addView(save)
         status = TextView(this).apply { text = "اطلاعات تماس فقط با مجوز شما خوانده می‌شود."; setPadding(0, 24, 0, 0) }
         layout.addView(status)
         setContentView(ScrollView(this).apply { addView(layout) })
+
         save.setOnClickListener {
             val number = owner.text.toString().trim()
+            val endpoint = apiUrl.text.toString().trim()
             if (number.isBlank()) { owner.error = "شماره صاحب خط الزامی است"; return@setOnClickListener }
+            if (!(endpoint.startsWith("http://") || endpoint.startsWith("https://")) || token.text.isBlank()) {
+                apiUrl.error = "آدرس سرور داخلی و کلید API را وارد کنید"
+                return@setOnClickListener
+            }
             prefs.edit().putString("owner_number", number)
-                .putString("api_url", apiUrl.text.toString().trim())
+                .putString("api_url", endpoint)
                 .putString("api_token", token.text.toString().trim()).apply()
-            if (!apiUrl.text.toString().trim().startsWith("https://") || token.text.isBlank()) {
-                status.text = "شماره ذخیره شد؛ برای همگام‌سازی، آدرس HTTPS و کلید API را تکمیل کنید."
-            } else status.text = "تنظیمات ذخیره شد."
+            status.text = "تنظیمات ذخیره شد؛ ثبت محلی مستقل از شبکه فعال است."
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) startCollection()
             else permission.launch(Manifest.permission.READ_CALL_LOG)
         }
@@ -67,16 +72,17 @@ class MainActivity : ComponentActivity() {
         setText(value); hint = hintText; setSingleLine(true)
     }
 
-    private fun textInputTypePassword(): Int = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+    private fun textInputTypePassword(): Int =
+        android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
 
     private fun startCollection() {
         registerCallLogObserver()
-        enqueueSync()
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(15, java.util.concurrent.TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork("missed-call-sync", ExistingPeriodicWorkPolicy.KEEP, request)
-        status.text = "ثبت محلی فعال است؛ همگام‌سازی هنگام اتصال Wi-Fi انجام می‌شود."
+        enqueueCollection()
+        val request = PeriodicWorkRequestBuilder<CollectionWorker>(15, java.util.concurrent.TimeUnit.MINUTES).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "missed-call-collection", ExistingPeriodicWorkPolicy.KEEP, request
+        )
+        status.text = "ثبت محلی فعال است؛ ارسال فقط پس از پیدا شدن سرور روی Wi-Fi انجام می‌شود."
     }
 
     private fun registerCallLogObserver() {
@@ -86,18 +92,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun enqueueSync() {
-        val request = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(this).enqueueUniqueWork("missed-call-sync-now", ExistingWorkPolicy.REPLACE, request)
+    private fun enqueueCollection() {
+        val request = OneTimeWorkRequestBuilder<CollectionWorker>().build()
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            "missed-call-collect-now", ExistingWorkPolicy.KEEP, request
+        )
     }
 
     override fun onResume() {
         super.onResume()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
             registerCallLogObserver()
-            enqueueSync()
+            enqueueCollection()
         }
     }
 
