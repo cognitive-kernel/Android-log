@@ -16,7 +16,7 @@ try {
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
-    $stmt = $pdo->prepare('INSERT INTO android_missed_calls (event_id, owner_number, caller_number, caller_name, call_time_epoch_ms) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE event_id = VALUES(event_id)');
+    $stmt = $pdo->prepare('INSERT IGNORE INTO android_missed_calls (event_id, owner_number, caller_number, caller_name, call_time_epoch_ms) VALUES (?, ?, ?, ?, ?)');
     $accepted = 0;
     foreach ($calls as $call) {
         if (!is_array($call)) continue;
