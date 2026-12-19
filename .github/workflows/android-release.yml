@@ -35,9 +35,9 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
-            -pass env:ANDROID_KEYSTORE_PASSWORD \
-            -in signing/android-log-release.jks.enc \
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \\
+            -pass env:ANDROID_KEYSTORE_PASSWORD \\
+            -in signing/android-log-release.jks.enc \\
             -out "$RUNNER_TEMP/android-log-release.jks"
           {
             echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/android-log-release.jks"
@@ -51,6 +51,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
