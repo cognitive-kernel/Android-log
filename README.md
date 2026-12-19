@@ -26,7 +26,7 @@
 1. روی MySQL دیتابیس مقصد را انتخاب کنید. می‌توان از دیتابیس جداگانه یا دیتابیس موجود استفاده کرد؛ جدول تماس اندروید مستقل است.
 2. فایل `server/schema.sql` را روی همان دیتابیس اجرا کنید.
 3. `server/grants.example.sql` را پس از جایگزینی رمز قوی و محدودکردن Host اجرا کنید تا کاربر محدود `android_log_app` ساخته شود.
-4. `server/config.example.php` را به `server/config.php` کپی کنید و DSN، کاربر، رمز و یک API Token تصادفی بلند را تنظیم کنید. این فایل در Git نادیده گرفته می‌شود.
+4. `server/config.example.php` را به `server/config.php` کپی کنید و DSN، کاربر، رمز و یک API Token تصادفی بلند را تنظیم کنید. اگر MariaDB روی سرور جداگانه Issabel با IP `192.168.1.8` است، DSN باید به شکل `mysql:host=192.168.1.8;port=3306;dbname=asteriskcdrdb;charset=utf8mb4` باشد؛ از `127.0.0.1` فقط وقتی استفاده کنید که PHP و MariaDB روی یک سرور باشند. این فایل در Git نادیده گرفته می‌شود.
 5. کاربر `android_log_app` فقط روی جدول `android_missed_calls` دسترسی `INSERT` و `SELECT` دارد. برای اینکه گزارش Issabel فعلی با حساب فقط‌خواندنی `cdr_report` نیز بتواند جدول جدید را نمایش دهد، خط GRANT توضیح‌داده‌شده در `server/grants.example.sql` را با Host واقعی همان حساب اجرا کنید. هیچ دسترسی تغییردهنده‌ای به جدول‌های CDR لازم نیست.
 6. پوشه `server` را روی وب‌سرور PHP با افزونه‌های `pdo_mysql` و `intl` منتشر کنید. دسترسی مستقیم وب به `config.php` را مسدود کنید و فقط HTTPS ارائه دهید.
 7. مسیر گزارش: `https://YOUR-HOST/PATH/report.php`
