@@ -1,8 +1,7 @@
 package ir.cognitivekernel.androidlog
 
 import android.Manifest
-import android.app.Activity
-import android.content.ContentObserver
+import android.database.ContentObserver
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -11,11 +10,12 @@ import android.os.Looper
 import android.provider.CallLog
 import android.view.Gravity
 import android.widget.*
+import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.work.*
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var owner: EditText
     private lateinit var apiUrl: EditText
     private lateinit var token: EditText
@@ -64,7 +64,7 @@ class MainActivity : Activity() {
     }
 
     private fun field(value: String, hintText: String) = EditText(this).apply {
-        setText(value); hint = hintText; singleLine = true
+        setText(value); hint = hintText; setSingleLine(true)
     }
 
     private fun textInputTypePassword(): Int = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
