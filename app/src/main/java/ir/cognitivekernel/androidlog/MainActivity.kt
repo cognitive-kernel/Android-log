@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.work.*
 import ir.cognitivekernel.androidlog.data.CallDatabase
+import kotlinx.coroutines.runBlocking
 
 class MainActivity : ComponentActivity() {
     private lateinit var owner: EditText
@@ -102,9 +103,9 @@ class MainActivity : ComponentActivity() {
         Thread {
             try {
                 val dao = CallDatabase.get(applicationContext).missedCallDao()
-                val total = dao.count()
-                val pending = dao.countPending()
-                val synced = dao.countSynced()
+                val (total, pending, synced) = runBlocking {
+                    Triple(dao.count(), dao.countPending(), dao.countSynced())
+                }
                 runOnUiThread {
                     counts.text = "کل تماس‌های ذخیره‌شده: $total\nدر انتظار ارسال: $pending\nهمگام‌شده با سرور: $synced"
                     diagnostics.text = SyncDiagnostics.read(this)
