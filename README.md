@@ -8,8 +8,9 @@
 - `server/schema.sql`: ساخت جدول مستقل `android_missed_calls`.
 - `server/api/missed-calls.php`: API دریافت دسته‌ای اطلاعات با Bearer Token و درج تکرارنشدنی.
 - `server/report.php`: گزارش فارسی با تاریخ شمسی و زمان دقیق.
-- `scripts/generate-release-keystore.ps1`: ساخت کلید انتشار روی رایانه مالک پروژه.
 - `.github/workflows/android-ci.yml`: ساخت APK آزمایشی در CI.
+- `.github/workflows/generate-release-keystore.yml`: ساخت یک‌باره کلید انتشار روی GitHub Actions و تحویل نسخه رمزگذاری‌شده.
+- `.github/workflows/android-release.yml`: ساخت و بررسی APK امضاشده با کلید ثابت.
 
 ## گردش کار
 
@@ -38,46 +39,38 @@
 
 نیازمندی‌ها: JDK 17 و Android SDK Platform 35.
 
-ساخت APK آزمایشی:
+ساخت APK آزمایشی توسط GitHub Actions و با اجرای workflow با نام **Android CI** انجام می‌شود. خروجی در بخش Artifacts همان اجرای workflow با نام `android-log-debug-apk` قرار می‌گیرد.
 
-```bash
-gradle assembleDebug
-```
+## ساخت یک‌باره کلید امضا در GitHub
 
-خروجی: `app/build/outputs/apk/debug/app-debug.apk`
+کلید امضا باید برای تمام نسخه‌های آینده ثابت بماند. تغییر یا گم‌شدن کلید باعث می‌شود Android نسخه جدید را به‌عنوان به‌روزرسانی معتبر نسخه قبلی نپذیرد.
 
-## امضای انتشار و به‌روزرسانی بدون حذف نسخه قبلی
+**کلید خصوصی خام هرگز نباید در Git یا Artifact عمومی قرار بگیرد.** این پروژه کلید را در GitHub Actions تولید می‌کند، سپس فایل keystore را با رمز عبوری که فقط در GitHub Actions Secret ذخیره شده رمزگذاری می‌کند. فقط فایل رمزگذاری‌شده در مخزن نگهداری می‌شود.
 
-**قانون حیاتی: کلید انتشار را فقط یک بار بسازید و برای تمام نسخه‌های بعدی همان فایل keystore، alias و رمزها را نگه دارید.** تغییر کلید امضا باعث می‌شود Android بسته جدید را به عنوان به‌روزرسانی معتبر نسخه قبلی نپذیرد.
+### راه‌اندازی اولیه (فقط یک بار)
 
-در PowerShell ویندوز:
+1. در GitHub وارد مخزن شوید و به مسیر **Settings → Secrets and variables → Actions** بروید.
+2. گزینه **New repository secret** را انتخاب کنید:
+   - Name: `ANDROID_KEYSTORE_PASSWORD`
+   - Value: یک رمز عبور تصادفی، طولانی و منحصربه‌فرد انتخاب کنید. این رمز هم برای keystore و هم برای رمزگذاری فایل استفاده می‌شود.
+3. به زبانه **Actions** بروید و workflow با نام **Generate Android release keystore** را باز کنید.
+4. گزینه **Run workflow** را اجرا کنید. GitHub Actions کلید RSA را با alias ثابت `android-log` تولید و فایل JKS را با AES-256 رمزگذاری می‌کند.
+5. از همان اجرای workflow، Artifact با نام `android-log-encrypted-keystore` را دانلود کنید. این Artifact فقط فایل رمزگذاری‌شده است و پس از یک روز منقضی می‌شود.
+6. فایل `android-log-release.jks.enc` داخل Artifact را در GitHub، در مسیر `signing/android-log-release.jks.enc` مخزن بارگذاری و commit کنید. فقط نسخه رمزگذاری‌شده را بارگذاری کنید؛ فایل JKS رمزگشایی‌شده را هرگز commit نکنید.
+7. فایل رمزگذاری‌شده را در یک محل پشتیبان امن نیز نگه دارید. رمز `ANDROID_KEYSTORE_PASSWORD` را در مدیر رمز عبور امن ذخیره کنید و آن را در اختیار دیگران قرار ندهید.
 
-```powershell
-.\scripts\generate-release-keystore.ps1
-```
+اگر فایل `signing/android-log-release.jks.enc` از قبل وجود دارد، workflow تولید کلید را دوباره اجرا نکنید؛ این کار کلید دیگری می‌سازد و کلید قبلی را جایگزین نمی‌کند.
 
-اسکریپت کلید را در مسیر زیر می‌سازد و اگر فایل از قبل وجود داشته باشد، از بازنویسی آن جلوگیری می‌کند:
+### ساخت نسخه امضاشده
 
-```text
-%USERPROFILE%\.android\android-log-release.jks
-```
+1. مطمئن شوید Secret با نام `ANDROID_KEYSTORE_PASSWORD` و فایل رمزگذاری‌شده در مسیر `signing/android-log-release.jks.enc` موجود هستند.
+2. برای ساخت نسخه انتشار، workflow **Android Release** را از Actions اجرا کنید یا Tag با پیشوند `v` ایجاد کنید.
+3. workflow فایل keystore را فقط روی Runner رمزگشایی می‌کند، APK را با همان کلید امضا می‌کند و امضا را بررسی می‌کند.
+4. فایل خروجی با نام `android-log-release-apk` در بخش Artifacts همان اجرا قرار می‌گیرد.
 
-فایل keystore و رمزها را در دو محل امن و جداگانه پشتیبان‌گیری کنید. **آن‌ها را در Git، APK، یا مخزن عمومی قرار ندهید.**
+نام متغیرها و تنظیمات امضا در Gradle از متغیرهای محیطی دریافت می‌شوند؛ رمزها در کد یا APK نوشته نمی‌شوند. `applicationId` یعنی `ir.cognitivekernel.androidlog` و alias یعنی `android-log` باید در نسخه‌های بعدی ثابت بمانند.
 
-برای ساخت نسخه امضاشده، متغیرهای محیطی زیر را در همان نشست ترمینال تنظیم کنید:
-
-- `ANDROID_KEYSTORE_FILE`: مسیر کامل فایل JKS
-- `ANDROID_KEYSTORE_PASSWORD`: رمز keystore
-- `ANDROID_KEY_ALIAS`: مقدار پیش‌فرض `android-log`
-- `ANDROID_KEY_PASSWORD`: رمز کلید
-
-سپس اجرا کنید:
-
-```bash
-gradle assembleRelease
-```
-
-اگر متغیرهای امضا تنظیم نشده باشند، خروجی Release امضای انتشار ندارد و برای نصب به‌روزرسانی مناسب نیست. نسخه قابل انتشار را فقط از build امضاشده با همان keystore تولید کنید. `applicationId` نیز باید در تمام نسخه‌ها ثابت بماند.
+**مهم:** فایل رمزگذاری‌شده به‌تنهایی برای امضا کافی نیست؛ Secret رمز نیز باید حفظ شود. در صورت گم‌شدن رمز یا فایل keystore، امکان امضای به‌روزرسانی سازگار با نسخه نصب‌شده از بین می‌رود. فایل رمزگذاری‌شده را در Git نگه دارید، اما رمز آن را فقط در GitHub Actions Secrets و یک مدیر رمز عبور امن ذخیره کنید.
 
 ## محدودیت‌های واقعی اندروید
 
@@ -94,4 +87,4 @@ gradle assembleRelease
 
 ## وضعیت تست
 
-CI ساخت Debug APK را بررسی می‌کند. ساخت موفق به معنی تست روی مدل‌های مختلف گوشی، رفتار باتری یا پذیرش Google Play نیست. پیش از استفاده عملی باید نصب، اعطای مجوز، ثبت تماس بی‌پاسخ، قطع و وصل Wi-Fi، تکرار ارسال و به‌روزرسانی با همان کلید روی دستگاه واقعی آزمایش شوند.
+CI ساخت Debug APK را بررسی می‌کند. workflow انتشار نیز پس از راه‌اندازی کلید، APK امضاشده می‌سازد و امضای آن را بررسی می‌کند. ساخت موفق به معنی تست روی مدل‌های مختلف گوشی، رفتار باتری یا پذیرش Google Play نیست. پیش از استفاده عملی باید نصب، اعطای مجوز، ثبت تماس بی‌پاسخ، قطع و وصل Wi-Fi، تکرار ارسال و به‌روزرسانی با همان کلید روی دستگاه واقعی آزمایش شوند.
