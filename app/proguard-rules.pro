@@ -1,1 +1,2 @@
 -keep class ir.cognitivekernel.androidlog.data.** { *; }
+-keep class ir.cognitivekernel.androidlog.SyncWorker { *; }
