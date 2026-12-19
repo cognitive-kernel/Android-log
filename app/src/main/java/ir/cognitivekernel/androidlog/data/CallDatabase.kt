@@ -24,6 +24,8 @@ interface MissedCallDao {
     @Query("SELECT * FROM missed_calls WHERE synced = 0 ORDER BY callTimeEpochMs LIMIT 200") suspend fun pending(): List<MissedCall>
     @Query("UPDATE missed_calls SET synced = 1 WHERE id IN (:ids)") suspend fun markSynced(ids: List<Long>)
     @Query("SELECT COUNT(*) FROM missed_calls") suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM missed_calls WHERE synced = 0") suspend fun countPending(): Int
+    @Query("SELECT COUNT(*) FROM missed_calls WHERE synced = 1") suspend fun countSynced(): Int
 }
 
 @Database(entities = [MissedCall::class], version = 2, exportSchema = true)

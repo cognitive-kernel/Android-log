@@ -13,17 +13,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.work.*
+import ir.cognitivekernel.androidlog.data.CallDatabase
+import kotlinx.coroutines.runBlocking
 
 class MainActivity : ComponentActivity() {
     private lateinit var owner: EditText
     private lateinit var apiUrl: EditText
     private lateinit var token: EditText
     private lateinit var status: TextView
+    private lateinit var counts: TextView
+    private lateinit var diagnostics: TextView
     private var observerRegistered = false
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        status.text = if (granted) "دسترسی به گزارش تماس فعال شد." else "برای ثبت تماس ازدست‌رفته، مجوز گزارش تماس لازم است."
+        status.text = if (granted) "دسترسی به گزارش تماس فعال شد." else "برای ثبت تماس‌ها، مجوز گزارش تماس لازم است."
         if (granted) startCollection()
+        refreshDiagnostics()
     }
 
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -34,11 +39,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 32, 28, 24) }
-        layout.addView(TextView(this).apply { text = "ثبت تماس‌های ازدست‌رفته"; textSize = 22f })
-        layout.addView(TextView(this).apply { text = "شماره صاحب خط (در اولین اجرا ثبت شود)" })
+        layout.addView(TextView(this).apply { text = "گزارش تماس‌ها"; textSize = 22f })
+        layout.addView(TextView(this).apply { text = "شماره صاحب خط" })
         owner = field(prefs.getString("owner_number", "").orEmpty(), "مثلاً 0912...")
         layout.addView(owner)
-        layout.addView(TextView(this).apply { text = "آدرس پایه سرور داخلی (IP و مسیر سرویس PHP)" })
+        layout.addView(TextView(this).apply { text = "آدرس پایه سرور داخلی" })
         apiUrl = field(prefs.getString("api_url", "").orEmpty(), "http://192.168.1.76:8080/Android-Log/server")
         layout.addView(apiUrl)
         layout.addView(TextView(this).apply { text = "کلید دسترسی API" })
@@ -47,8 +52,23 @@ class MainActivity : ComponentActivity() {
         layout.addView(token)
         val save = Button(this).apply { text = "ذخیره تنظیمات و فعال‌سازی" }
         layout.addView(save)
-        status = TextView(this).apply { text = "اطلاعات تماس فقط با مجوز شما خوانده می‌شود."; setPadding(0, 24, 0, 0) }
+
+        status = TextView(this).apply {
+            text = "اطلاعات تماس در حافظه خصوصی برنامه ذخیره می‌شود."
+            setPadding(0, 20, 0, 12)
+        }
         layout.addView(status)
+        layout.addView(TextView(this).apply { text = "وضعیت اطلاعات محلی"; textSize = 18f })
+        counts = TextView(this).apply { setPadding(0, 8, 0, 8) }
+        layout.addView(counts)
+        val refresh = Button(this).apply { text = "به‌روزرسانی وضعیت و لاگ" }
+        layout.addView(refresh)
+        diagnostics = TextView(this).apply {
+            textSize = 12f
+            setTextIsSelectable(true)
+            setPadding(0, 8, 0, 8)
+        }
+        layout.addView(diagnostics)
         setContentView(ScrollView(this).apply { addView(layout) })
 
         save.setOnClickListener {
@@ -62,10 +82,13 @@ class MainActivity : ComponentActivity() {
             prefs.edit().putString("owner_number", number)
                 .putString("api_url", endpoint)
                 .putString("api_token", token.text.toString().trim()).apply()
+            SyncDiagnostics.log(this, "تنظیمات سرور ذخیره شد؛ جمع‌آوری و همگام‌سازی فعال شد.")
             status.text = "تنظیمات ذخیره شد؛ ثبت محلی مستقل از شبکه فعال است."
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) startCollection()
             else permission.launch(Manifest.permission.READ_CALL_LOG)
         }
+        refresh.setOnClickListener { refreshDiagnostics() }
+        refreshDiagnostics()
     }
 
     private fun field(value: String, hintText: String) = EditText(this).apply {
@@ -75,6 +98,26 @@ class MainActivity : ComponentActivity() {
     private fun textInputTypePassword(): Int =
         android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
 
+    private fun refreshDiagnostics() {
+        diagnostics.text = SyncDiagnostics.read(this)
+        Thread {
+            try {
+                val dao = CallDatabase.get(applicationContext).missedCallDao()
+                val (total, pending, synced) = runBlocking {
+                    Triple(dao.count(), dao.countPending(), dao.countSynced())
+                }
+                runOnUiThread {
+                    counts.text = "کل تماس‌های ذخیره‌شده: $total\nدر انتظار ارسال: $pending\nهمگام‌شده با سرور: $synced"
+                    diagnostics.text = SyncDiagnostics.read(this)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    counts.text = "خواندن دیتابیس محلی ناموفق بود: ${e.message ?: e.javaClass.simpleName}"
+                }
+            }
+        }.start()
+    }
+
     private fun startCollection() {
         registerCallLogObserver()
         enqueueCollection()
@@ -82,7 +125,8 @@ class MainActivity : ComponentActivity() {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "missed-call-collection", ExistingPeriodicWorkPolicy.KEEP, request
         )
-        status.text = "ثبت محلی فعال است؛ ارسال فقط پس از پیدا شدن سرور روی Wi-Fi انجام می‌شود."
+        status.text = "ثبت محلی فعال است؛ ارسال فقط از طریق Wi-Fi به سرور داخلی انجام می‌شود."
+        refreshDiagnostics()
     }
 
     private fun registerCallLogObserver() {
@@ -105,6 +149,7 @@ class MainActivity : ComponentActivity() {
             registerCallLogObserver()
             enqueueCollection()
         }
+        refreshDiagnostics()
     }
 
     override fun onPause() {
