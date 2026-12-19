@@ -24,8 +24,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
             val baseUrl = URL(endpoint)
             if (baseUrl.protocol !in setOf("http", "https")) return@withContext Result.failure()
-
-            // Only private/local server addresses are accepted; no public Internet endpoint is contacted.
             val resolvedAddresses = InetAddress.getAllByName(baseUrl.host)
             if (resolvedAddresses.isEmpty() || resolvedAddresses.any { !it.isSiteLocalAddress }) {
                 return@withContext Result.failure()
@@ -48,6 +46,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     put("caller_number", call.callerNumber)
                     put("caller_name", call.callerName ?: JSONObject.NULL)
                     put("call_time_epoch_ms", call.callTimeEpochMs)
+                    put("direction", call.direction)
+                    put("status", call.status)
                 })
             }
 
@@ -73,7 +73,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             dao.markSynced(pending.map { it.id })
             Result.success()
         } catch (_: Exception) {
-            // Wi-Fi may be connected while the internal server is unavailable. Keep data and retry.
             Result.retry()
         }
     }
