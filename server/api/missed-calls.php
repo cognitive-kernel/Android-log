@@ -16,7 +16,7 @@ try {
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
-    $stmt = $pdo->prepare('INSERT IGNORE INTO android_missed_calls (event_id, owner_number, caller_number, caller_name, call_time_epoch_ms) VALUES (?, ?, ?, ?, ?)');
+    $stmt = $pdo->prepare('INSERT IGNORE INTO android_missed_calls (event_id, owner_number, caller_number, caller_name, call_time_epoch_ms, call_direction, call_status) VALUES (?, ?, ?, ?, ?, ?, ?)');
     $accepted = 0;
     foreach ($calls as $call) {
         if (!is_array($call)) continue;
@@ -25,8 +25,12 @@ try {
         $caller = substr((string)($call['caller_number'] ?? ''), 0, 80);
         $name = isset($call['caller_name']) && is_string($call['caller_name']) ? mb_substr($call['caller_name'], 0, 190) : null;
         $time = filter_var($call['call_time_epoch_ms'] ?? null, FILTER_VALIDATE_INT);
+        $direction = strtoupper((string)($call['direction'] ?? ''));
+        $status = strtoupper((string)($call['status'] ?? ''));
         if ($eventId === '' || $owner === '' || $time === false || $time <= 0) continue;
-        $stmt->execute([$eventId, $owner, $caller, $name, $time]);
+        if (!in_array($direction, ['INCOMING', 'OUTGOING'], true)) continue;
+        if (!in_array($status, ['ANSWERED', 'MISSED'], true)) continue;
+        $stmt->execute([$eventId, $owner, $caller, $name, $time, $direction, $status]);
         $accepted++;
     }
     echo json_encode(['success'=>true,'accepted'=>$accepted], JSON_UNESCAPED_UNICODE);
