@@ -93,7 +93,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
             if (code !in 200..299) {
                 val reason = when (code) {
-                    401, 403 -> "کلید API رد شد یا مجوز دسترسی وجود ندارد."
+                    401 -> "احراز هویت API ناموفق است؛ کلید ارسال‌شده پذیرفته نشد (HTTP 401)."
+                    403 -> "سرور دسترسی به API را ممنوع کرده است (HTTP 403)."
                     404 -> "مسیر API روی سرور پیدا نشد."
                     400, 405, 422 -> "درخواست ارسالی توسط API پذیرفته نشد."
                     else -> "سرور پاسخ HTTP $code برگرداند."
