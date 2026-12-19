@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+$configPath = getenv('ANDROID_LOG_CONFIG') ?: dirname(__DIR__) . '/config.php';
+if (!is_file($configPath)) { http_response_code(500); exit; }
+$config = require $configPath;
+header('Content-Type: application/json; charset=utf-8');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(['success'=>false]); exit; }
+$auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+$expected = 'Bearer ' . (string)($config['api_token'] ?? '');
+if ($expected === 'Bearer ' || !hash_equals($expected, $auth)) { http_response_code(401); echo json_encode(['success'=>false]); exit; }
+$body = json_decode(file_get_contents('php://input'), true);
+$calls = $body['calls'] ?? null;
+if (!is_array($calls) || count($calls) > 200) { http_response_code(400); echo json_encode(['success'=>false,'error'=>'invalid_payload']); exit; }
+try {
+    $pdo = new PDO($config['dsn'], $config['db_user'], $config['db_pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+    $stmt = $pdo->prepare('INSERT INTO android_missed_calls (event_id, owner_number, caller_number, caller_name, call_time_epoch_ms) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE event_id = VALUES(event_id)');
+    $accepted = 0;
+    foreach ($calls as $call) {
+        if (!is_array($call)) continue;
+        $eventId = substr((string)($call['event_id'] ?? ''), 0, 80);
+        $owner = substr((string)($call['owner_number'] ?? ''), 0, 40);
+        $caller = substr((string)($call['caller_number'] ?? ''), 0, 80);
+        $name = isset($call['caller_name']) && is_string($call['caller_name']) ? mb_substr($call['caller_name'], 0, 190) : null;
+        $time = filter_var($call['call_time_epoch_ms'] ?? null, FILTER_VALIDATE_INT);
+        if ($eventId === '' || $owner === '' || $time === false || $time <= 0) continue;
+        $stmt->execute([$eventId, $owner, $caller, $name, $time]);
+        $accepted++;
+    }
+    echo json_encode(['success'=>true,'accepted'=>$accepted], JSON_UNESCAPED_UNICODE);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode(['success'=>false,'error'=>'server_error']);
+}
