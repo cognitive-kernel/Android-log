@@ -2,6 +2,8 @@ package ir.cognitivekernel.androidlog.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "missed_calls", indices = [Index(value = ["callLogId"], unique = true)])
 data class MissedCall(
