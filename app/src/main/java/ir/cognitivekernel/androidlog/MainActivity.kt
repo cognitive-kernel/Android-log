@@ -25,8 +25,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var diagnostics: TextView
     private var observerRegistered = false
 
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        status.text = if (granted) "دسترسی به گزارش تماس فعال شد." else "برای ثبت تماس‌ها، مجوز گزارش تماس لازم است."
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val granted = grants[Manifest.permission.READ_CALL_LOG] == true &&
+            grants[Manifest.permission.READ_PHONE_STATE] == true
+        status.text = if (granted) "دسترسی ثبت تماس و تشخیص پایان تماس فعال شد."
+            else "برای ثبت خودکار تماس‌ها، مجوز گزارش تماس و وضعیت تلفن لازم است."
         if (granted) startCollection()
         refreshDiagnostics()
     }
@@ -84,8 +87,8 @@ class MainActivity : ComponentActivity() {
                 .putString("api_token", token.text.toString().trim()).apply()
             SyncDiagnostics.log(this, "تنظیمات سرور ذخیره شد؛ جمع‌آوری و همگام‌سازی فعال شد.")
             status.text = "تنظیمات ذخیره شد؛ ثبت محلی مستقل از شبکه فعال است."
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) startCollection()
-            else permission.launch(Manifest.permission.READ_CALL_LOG)
+            if (hasMonitoringPermissions()) startCollection()
+            else permission.launch(arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_STATE))
         }
         refresh.setOnClickListener { refreshDiagnostics() }
         refreshDiagnostics()
@@ -118,6 +121,10 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    private fun hasMonitoringPermissions(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+
     private fun startCollection() {
         registerCallLogObserver()
         enqueueCollection()
@@ -145,7 +152,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
+        if (hasMonitoringPermissions()) {
             registerCallLogObserver()
             enqueueCollection()
         }
