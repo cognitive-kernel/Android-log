@@ -10,12 +10,10 @@ import androidx.core.content.ContextCompat
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 
 /**
  * Schedules repeated call-log reads after Android reports that a call has ended.
- * The final read triggers the server sync after the call-log provider has had time to persist the row.
  */
 class CallStateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -43,17 +41,11 @@ class CallStateReceiver : BroadcastReceiver() {
             return
         }
 
-        // The call-log provider may publish the completed call a little after PHONE_STATE becomes IDLE.
-        // Perform short follow-up scans; only the last scan starts the network sync to avoid cancelling it.
-        val requests = listOf(
-            2L to false,
-            3L to false,
-            5L to false,
-            10L to true
-        ).map { (delaySeconds, syncAfterCollection) ->
+        // Scan shortly after IDLE and retry because Android may publish the call-log row asynchronously.
+        // Every scan can sync; KEEP prevents a later scan from cancelling an upload already in progress.
+        val requests = listOf(2L, 3L, 5L, 10L).map { delaySeconds ->
             OneTimeWorkRequestBuilder<CollectionWorker>()
                 .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
-                .setInputData(workDataOf("sync_after_collection" to syncAfterCollection))
                 .build()
         }
 
