@@ -19,19 +19,15 @@ class CollectionWorker(context: Context, params: WorkerParameters) : CoroutineWo
             CallLogScanner(applicationContext).collect()
             SyncDiagnostics.log(applicationContext, "بررسی گزارش تماس گوشی انجام شد.")
 
-            // Intermediate post-call scans wait for the call-log provider to publish the final row.
-            // Only the last scan in that sequence starts the network request.
-            if (inputData.getBoolean("sync_after_collection", true)) {
-                val syncRequest = OneTimeWorkRequestBuilder<SyncWorker>()
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
-                    .build()
-                WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                    "missed-call-sync-now", ExistingWorkPolicy.REPLACE, syncRequest
-                )
-            } else {
-                SyncDiagnostics.log(applicationContext, "بازبینی تکمیلی گزارش تماس زمان‌بندی شده است.")
-            }
+            // Each scan requests a sync. KEEP avoids cancelling an upload already in progress;
+            // a later scan can enqueue another attempt if the call-log row appeared afterward.
+            val syncRequest = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                "missed-call-sync-now", ExistingWorkPolicy.KEEP, syncRequest
+            )
             Result.success()
         } catch (e: Exception) {
             SyncDiagnostics.log(
