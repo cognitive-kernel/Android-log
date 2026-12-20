@@ -14,7 +14,7 @@ unset($_SESSION['cleanup_message']);
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'cleanup_calls') {
     $csrf = (string)($_POST['csrf_token'] ?? '');
-    if ($csrf === '' || !hash_equals((string)$_SESSION['cleanup_csrf'], $csrf)) {
+    if ($csrf === '' || !hash_equals((string)$_SESSION['cleanup_csrf'], $csrf) || ($_POST['confirm_delete'] ?? '') !== 'yes') {
         http_response_code(403);
         exit('درخواست معتبر نیست؛ صفحه را تازه‌سازی کنید.');
     }
