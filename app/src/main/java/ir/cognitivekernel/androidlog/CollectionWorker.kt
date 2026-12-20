@@ -9,7 +9,6 @@ import androidx.work.NetworkType
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.BackoffPolicy
-import ir.cognitivekernel.androidlog.CallLogScanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -19,13 +18,15 @@ class CollectionWorker(context: Context, params: WorkerParameters) : CoroutineWo
         try {
             CallLogScanner(applicationContext).collect()
             SyncDiagnostics.log(applicationContext, "بررسی گزارش تماس گوشی انجام شد.")
+
+            // Each scan requests a sync. KEEP avoids cancelling an upload already in progress;
+            // a later scan can enqueue another attempt if the call-log row appeared afterward.
             val syncRequest = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                // A new call must trigger a fresh sync attempt even if an older request is queued or retrying.
-                "missed-call-sync-now", ExistingWorkPolicy.REPLACE, syncRequest
+                "missed-call-sync-now", ExistingWorkPolicy.KEEP, syncRequest
             )
             Result.success()
         } catch (e: Exception) {

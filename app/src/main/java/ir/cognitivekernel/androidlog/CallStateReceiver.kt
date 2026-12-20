@@ -13,29 +13,46 @@ import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 /**
- * Schedules a call-log scan after Android reports that the call has ended.
- * Android/OEM background limits can still delay WorkManager execution.
+ * Schedules repeated call-log reads after Android reports that a call has ended.
  */
 class CallStateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
         if (intent.getStringExtra(TelephonyManager.EXTRA_STATE) != TelephonyManager.EXTRA_STATE_IDLE) return
 
+        SyncDiagnostics.log(context, "رویداد پایان تماس دریافت شد؛ جمع‌آوری و ارسال خودکار زمان‌بندی شد.")
+
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         val sim1 = prefs.getString("sim1_number", prefs.getString("owner_number", "")).orEmpty()
         val sim2 = prefs.getString("sim2_number", "").orEmpty()
-        if (sim1.isBlank() && sim2.isBlank()) return
-        if (prefs.getString("api_url", "").isNullOrBlank() || prefs.getString("api_token", "").isNullOrBlank()) return
+        if (sim1.isBlank() && sim2.isBlank()) {
+            SyncDiagnostics.log(context, "ارسال خودکار انجام نشد؛ شماره هیچ سیم‌کارتی تنظیم نشده است.")
+            return
+        }
+        if (prefs.getString("api_url", "").isNullOrBlank() || prefs.getString("api_token", "").isNullOrBlank()) {
+            SyncDiagnostics.log(context, "ارسال خودکار انجام نشد؛ تنظیمات سرور یا کلید API ناقص است.")
+            return
+        }
 
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED
-        ) return
+        ) {
+            SyncDiagnostics.log(context, "ارسال خودکار انجام نشد؛ مجوز گزارش تماس یا وضعیت سیم‌کارت‌ها موجود نیست.")
+            return
+        }
 
-        val request = OneTimeWorkRequestBuilder<CollectionWorker>()
-            .setInitialDelay(5, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "missed-call-collect-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request
-        )
+        // Scan shortly after IDLE and retry because Android may publish the call-log row asynchronously.
+        // Every scan can sync; KEEP prevents a later scan from cancelling an upload already in progress.
+        val requests = listOf(2L, 3L, 5L, 10L).map { delaySeconds ->
+            OneTimeWorkRequestBuilder<CollectionWorker>()
+                .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
+                .build()
+        }
+
+        WorkManager.getInstance(context).beginUniqueWork(
+            "missed-call-collect-now",
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            requests
+        ).enqueue()
     }
 }
