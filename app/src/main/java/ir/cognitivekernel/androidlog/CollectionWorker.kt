@@ -17,14 +17,15 @@ import java.util.concurrent.TimeUnit
 class CollectionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
-            val inserted = CallLogScanner(applicationContext).collect()
+            CallLogScanner(applicationContext).collect()
             SyncDiagnostics.log(applicationContext, "بررسی گزارش تماس گوشی انجام شد.")
             val syncRequest = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                "missed-call-sync-now", ExistingWorkPolicy.KEEP, syncRequest
+                // A new call must trigger a fresh sync attempt even if an older request is queued or retrying.
+                "missed-call-sync-now", ExistingWorkPolicy.REPLACE, syncRequest
             )
             Result.success()
         } catch (e: Exception) {
