@@ -2,6 +2,7 @@ package ir.cognitivekernel.androidlog
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -37,23 +38,45 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
 
             val connectivity = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val wifiNetwork = connectivity.allNetworks.firstOrNull { network ->
+            val wifiNetworks = connectivity.allNetworks.filter { network ->
                 connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             }
-            if (wifiNetwork == null) {
+            if (wifiNetworks.isEmpty()) {
                 SyncDiagnostics.log(applicationContext, "شبکه Wi-Fi در دسترس نیست؛ اطلاعات روی گوشی باقی ماند و ارسال مجدداً تلاش می‌شود.")
                 return@withContext Result.retry()
             }
 
-            val addresses = try {
-                wifiNetwork.getAllByName(baseUrl.host)
-            } catch (e: Exception) {
-                SyncDiagnostics.log(applicationContext, "تبدیل نام سرور به IP از طریق Wi-Fi ناموفق بود: ${e.message ?: e.javaClass.simpleName}")
-                return@withContext Result.retry()
+            // Select only a Wi-Fi network whose own routing table can reach every
+            // private address returned for the configured server host.
+            var wifiNetwork: Network? = null
+            var hasOnlyPrivateServerAddresses = false
+            for (candidate in wifiNetworks) {
+                val addresses = try {
+                    candidate.getAllByName(baseUrl.host)
+                } catch (_: Exception) {
+                    continue
+                }
+                if (addresses.isEmpty()) continue
+                if (addresses.any { !it.isSiteLocalAddress }) {
+                    continue
+                }
+                hasOnlyPrivateServerAddresses = true
+
+                val routes = connectivity.getLinkProperties(candidate)?.routes.orEmpty()
+                if (addresses.all { address -> routes.any { route -> route.matches(address) } }) {
+                    wifiNetwork = candidate
+                    break
+                }
             }
-            if (addresses.isEmpty() || addresses.any { !it.isSiteLocalAddress }) {
-                SyncDiagnostics.log(applicationContext, "سرور به IP خصوصی شبکه داخلی resolve نشد؛ ارسال مسدود شد.")
-                return@withContext Result.failure()
+
+            if (wifiNetwork == null) {
+                val message = if (hasOnlyPrivateServerAddresses) {
+                    "شبکه Wi-Fi پیدا نشد که مسیر دسترسی به IP خصوصی سرور را داشته باشد؛ اطلاعات محلی حفظ شد و ارسال مجدداً تلاش می‌شود."
+                } else {
+                    "سرور از طریق Wi-Fi به IP خصوصی resolve نشد؛ برای جلوگیری از ارسال به اینترنت عمومی، ارسال انجام نشد."
+                }
+                SyncDiagnostics.log(applicationContext, message)
+                return@withContext if (hasOnlyPrivateServerAddresses) Result.retry() else Result.failure()
             }
 
             val dao = CallDatabase.get(applicationContext).missedCallDao()
@@ -79,8 +102,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val apiUrl = URL(endpoint.trimEnd('/') + "/api/missed-calls.php")
             connection = (wifiNetwork.openConnection(apiUrl) as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 10000
-                readTimeout = 15000
+                connectTimeout = 20000
+                readTimeout = 20000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Authorization", "Bearer $token")
