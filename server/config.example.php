@@ -6,5 +6,6 @@ return [
     'db_user' => 'android_log_app',
     'db_pass' => 'CHANGE_ME',
     'api_token' => 'REPLACE_WITH_AT_LEAST_32_RANDOM_BYTES',
+    'admin_delete_token' => 'SET_A_DIFFERENT_STRONG_RANDOM_SECRET',
     'timezone' => 'Asia/Tehran',
 ];
