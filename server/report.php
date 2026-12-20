@@ -107,7 +107,7 @@ $date = (new DateTimeImmutable('@' . intdiv((int)$row['call_time_epoch_ms'], 100
       const dates=monthDates(view.year,view.month);
       const first=dates[0], offset=(first.getUTCDay()+1)%7;
       const selected=hidden.value;
-      let html='<div class="cal-head"><button type="button" data-act="py">سال قبل</button><button type="button" data-act="pm">ماه قبل</button><span class="cal-title">'+view.year+' / '+view.month+'</span><button type="button" data-act="nm">ماه بعد</button><button type="button" data-act="ny">سال بعد</button></div><div class="cal-grid">';
+      let html='<div class="cal-head"><button type="button" data-act="py" aria-label="سال قبل" title="سال قبل">«</button><button type="button" data-act="pm" aria-label="ماه قبل" title="ماه قبل">‹</button><span class="cal-title">'+view.year+' / '+view.month+'</span><button type="button" data-act="nm" aria-label="ماه بعد" title="ماه بعد">›</button><button type="button" data-act="ny" aria-label="سال بعد" title="سال بعد">»</button></div><div class="cal-grid">';
       weekdays.forEach(x=>html+='<span class="weekday">'+x+'</span>');
       for(let i=0;i<offset;i++) html+='<span></span>';
       dates.forEach(d=>{const p=jalaliParts(d), value=iso(d);html+='<button type="button" data-date="'+value+'" class="'+(value===selected?'selected':'')+'">'+p.day+'</button>';});
@@ -117,8 +117,18 @@ $date = (new DateTimeImmutable('@' . intdiv((int)$row['call_time_epoch_ms'], 100
     trigger.addEventListener('click',()=>{document.querySelectorAll('.calendar.open').forEach(x=>{if(x!==panel)x.classList.remove('open');});panel.classList.toggle('open');trigger.setAttribute('aria-expanded',panel.classList.contains('open'));draw();});
     panel.addEventListener('click',e=>{
       const b=e.target.closest('button');if(!b)return;
+      e.preventDefault();
       const a=b.dataset.act;
-      if(a){if(a==='py')view.year--;if(a==='ny')view.year++;if(a==='pm'){view.month--;if(view.month<1){view.month=12;view.year--;}}if(a==='nm'){view.month++;if(view.month>12){view.month=1;view.year++;}}draw();return;}
+      if(a){
+        if(a==='py')view.year--;
+        else if(a==='ny')view.year++;
+        else if(a==='pm'||a==='nm'){
+          const monthIndex=view.year*12+(view.month-1)+(a==='pm'?-1:1);
+          view.year=Math.floor(monthIndex/12);
+          view.month=((monthIndex%12)+12)%12+1;
+        }
+        draw();return;
+      }
       if(b.dataset.date){hidden.value=b.dataset.date;sync();panel.classList.remove('open');trigger.setAttribute('aria-expanded','false');}
     });
     sync();
