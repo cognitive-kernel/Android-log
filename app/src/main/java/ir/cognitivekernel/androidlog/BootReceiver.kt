@@ -12,8 +12,10 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        if (prefs.getString("owner_number", "").isNullOrBlank() ||
-            prefs.getString("api_url", "").isNullOrBlank() ||
+        val sim1 = prefs.getString("sim1_number", prefs.getString("owner_number", "")).orEmpty()
+        val sim2 = prefs.getString("sim2_number", "").orEmpty()
+        if (sim1.isBlank() && sim2.isBlank()) return
+        if (prefs.getString("api_url", "").isNullOrBlank() ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED
         ) return

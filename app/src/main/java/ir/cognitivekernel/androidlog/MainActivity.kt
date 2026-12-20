@@ -17,7 +17,8 @@ import ir.cognitivekernel.androidlog.data.CallDatabase
 import kotlinx.coroutines.runBlocking
 
 class MainActivity : ComponentActivity() {
-    private lateinit var owner: EditText
+    private lateinit var sim1: EditText
+    private lateinit var sim2: EditText
     private lateinit var apiUrl: EditText
     private lateinit var token: EditText
     private lateinit var status: TextView
@@ -25,12 +26,17 @@ class MainActivity : ComponentActivity() {
     private lateinit var diagnostics: TextView
     private var observerRegistered = false
 
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        val granted = grants[Manifest.permission.READ_CALL_LOG] == true &&
-            grants[Manifest.permission.READ_PHONE_STATE] == true
-        status.text = if (granted) "دسترسی ثبت تماس و تشخیص پایان تماس فعال شد."
-            else "برای ثبت خودکار تماس‌ها، مجوز گزارش تماس و وضعیت تلفن لازم است."
-        if (granted) startCollection()
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val callLogGranted = result[Manifest.permission.READ_CALL_LOG] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+        val phoneStateGranted = result[Manifest.permission.READ_PHONE_STATE] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        status.text = when {
+            callLogGranted && phoneStateGranted -> "مجوزها فعال شدند؛ ثبت تماس‌های هر دو سیم‌کارت آغاز می‌شود."
+            !callLogGranted -> "مجوز گزارش تماس لازم است."
+            else -> "مجوز شناسایی سیم‌کارت‌ها لازم است؛ بدون آن تماس‌ها به خطی نسبت داده نمی‌شوند."
+        }
+        if (callLogGranted && phoneStateGranted) startCollection()
         refreshDiagnostics()
     }
 
@@ -43,9 +49,12 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 32, 28, 24) }
         layout.addView(TextView(this).apply { text = "گزارش تماس‌ها"; textSize = 22f })
-        layout.addView(TextView(this).apply { text = "شماره صاحب خط" })
-        owner = field(prefs.getString("owner_number", "").orEmpty(), "مثلاً 0912...")
-        layout.addView(owner)
+        layout.addView(TextView(this).apply { text = "شماره سیم‌کارت ۱" })
+        sim1 = field(prefs.getString("sim1_number", prefs.getString("owner_number", "")).orEmpty(), "شماره خط اول")
+        layout.addView(sim1)
+        layout.addView(TextView(this).apply { text = "شماره سیم‌کارت ۲ (در صورت وجود)" })
+        sim2 = field(prefs.getString("sim2_number", "").orEmpty(), "شماره خط دوم")
+        layout.addView(sim2)
         layout.addView(TextView(this).apply { text = "آدرس پایه سرور داخلی" })
         apiUrl = field(prefs.getString("api_url", "").orEmpty(), "http://192.168.1.76:8080/Android-Log/server")
         layout.addView(apiUrl)
@@ -57,7 +66,7 @@ class MainActivity : ComponentActivity() {
         layout.addView(save)
 
         status = TextView(this).apply {
-            text = "اطلاعات تماس در حافظه خصوصی برنامه ذخیره می‌شود."
+            text = "شماره هر سیم‌کارت را جداگانه وارد کنید. تماس‌ها با شناسه سیم مربوطه ثبت می‌شوند."
             setPadding(0, 20, 0, 12)
         }
         layout.addView(status)
@@ -75,20 +84,23 @@ class MainActivity : ComponentActivity() {
         setContentView(ScrollView(this).apply { addView(layout) })
 
         save.setOnClickListener {
-            val number = owner.text.toString().trim()
+            val first = sim1.text.toString().trim()
+            val second = sim2.text.toString().trim()
             val endpoint = apiUrl.text.toString().trim()
-            if (number.isBlank()) { owner.error = "شماره صاحب خط الزامی است"; return@setOnClickListener }
+            if (first.isBlank() && second.isBlank()) {
+                sim1.error = "شماره حداقل یک سیم‌کارت را وارد کنید"
+                return@setOnClickListener
+            }
             if (!(endpoint.startsWith("http://") || endpoint.startsWith("https://")) || token.text.isBlank()) {
                 apiUrl.error = "آدرس سرور داخلی و کلید API را وارد کنید"
                 return@setOnClickListener
             }
-            prefs.edit().putString("owner_number", number)
-                .putString("api_url", endpoint)
+            prefs.edit().putString("sim1_number", first).putString("sim2_number", second)
+                .remove("owner_number").putString("api_url", endpoint)
                 .putString("api_token", token.text.toString().trim()).apply()
-            SyncDiagnostics.log(this, "تنظیمات سرور ذخیره شد؛ جمع‌آوری و همگام‌سازی فعال شد.")
-            status.text = "تنظیمات ذخیره شد؛ ثبت محلی مستقل از شبکه فعال است."
-            if (hasMonitoringPermissions()) startCollection()
-            else permission.launch(arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_STATE))
+            SyncDiagnostics.log(this, "شماره‌های خطوط و تنظیمات سرور ذخیره شد.")
+            status.text = "در حال بررسی مجوز گزارش تماس و شناسایی سیم‌کارت‌ها..."
+            permissions.launch(arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_STATE))
         }
         refresh.setOnClickListener { refreshDiagnostics() }
         refreshDiagnostics()
@@ -121,23 +133,24 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    private fun hasMonitoringPermissions(): Boolean =
+    private fun hasCollectionPermissions(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 
     private fun startCollection() {
+        if (!hasCollectionPermissions()) return
         registerCallLogObserver()
         enqueueCollection()
         val request = PeriodicWorkRequestBuilder<CollectionWorker>(15, java.util.concurrent.TimeUnit.MINUTES).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "missed-call-collection", ExistingPeriodicWorkPolicy.KEEP, request
         )
-        status.text = "ثبت محلی فعال است؛ ارسال فقط از طریق Wi-Fi به سرور داخلی انجام می‌شود."
+        status.text = "ثبت تماس‌های هر دو سیم‌کارت فعال است؛ ارسال فقط از طریق Wi-Fi به سرور داخلی انجام می‌شود."
         refreshDiagnostics()
     }
 
     private fun registerCallLogObserver() {
-        if (!observerRegistered) {
+        if (!observerRegistered && hasCollectionPermissions()) {
             contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
             observerRegistered = true
         }
@@ -152,7 +165,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (hasMonitoringPermissions()) {
+        if (hasCollectionPermissions()) {
             registerCallLogObserver()
             enqueueCollection()
         }
