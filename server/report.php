@@ -60,14 +60,14 @@ function formatServerDate(string $value, IntlDateFormatter $fmt, DateTimeZone $t
 </head>
 <body><main class="wrap"><h1>گزارش تماس‌ها</h1><p class="muted">فیلتر تاریخ بر اساس تاریخ شمسی و منطقه زمانی سرور انجام می‌شود.</p><section class="panel">
 <form method="get" class="filters" id="filters">
-<label>از تاریخ
+<div class="date-field"><span>از تاریخ</span>
 <div class="date-wrap" data-picker="from"><button type="button" class="date-trigger" aria-expanded="false">انتخاب تاریخ</button><div class="calendar"></div></div>
 <input type="hidden" name="from" id="from" value="<?=e($from)?>">
-</label>
-<label>تا تاریخ
+</div>
+<div class="date-field"><span>تا تاریخ</span>
 <div class="date-wrap" data-picker="to"><button type="button" class="date-trigger" aria-expanded="false">انتخاب تاریخ</button><div class="calendar"></div></div>
 <input type="hidden" name="to" id="to" value="<?=e($to)?>">
-</label>
+</div>
 <label>شماره شخص / مخاطب<input type="text" name="number" value="<?=e($number)?>" placeholder="شماره یا نام مخاطب"></label>
 <label>جهت تماس<select name="direction"><option value="">همه تماس‌ها</option><option value="INCOMING" <?=$direction==='INCOMING'?'selected':''?>>ورودی</option><option value="OUTGOING" <?=$direction==='OUTGOING'?'selected':''?>>خروجی</option></select></label>
 <label>وضعیت تماس<select name="status"><option value="">همه وضعیت‌ها</option><option value="MISSED" <?=$status==='MISSED'?'selected':''?>>ازدست‌رفته / بدون پاسخ</option><option value="ANSWERED" <?=$status==='ANSWERED'?'selected':''?>>پاسخ‌داده‌شده</option></select></label>
@@ -116,8 +116,9 @@ $date = (new DateTimeImmutable('@' . intdiv((int)$row['call_time_epoch_ms'], 100
     function sync(){trigger.textContent=hidden.value?fmt.format(fromIso(hidden.value)):'انتخاب تاریخ';}
     trigger.addEventListener('click',()=>{document.querySelectorAll('.calendar.open').forEach(x=>{if(x!==panel)x.classList.remove('open');});panel.classList.toggle('open');trigger.setAttribute('aria-expanded',panel.classList.contains('open'));draw();});
     panel.addEventListener('click',e=>{
-      const b=e.target.closest('button');if(!b)return;
       e.preventDefault();
+      e.stopPropagation();
+      const b=e.target.closest('button');if(!b)return;
       const a=b.dataset.act;
       if(a){
         if(a==='py')view.year--;
