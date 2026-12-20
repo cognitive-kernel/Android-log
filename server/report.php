@@ -12,8 +12,8 @@ $from = trim((string)($_GET['from'] ?? ''));
 $to = trim((string)($_GET['to'] ?? ''));
 if (!in_array($direction, ['', 'INCOMING', 'OUTGOING'], true)) $direction = '';
 if (!in_array($status, ['', 'ANSWERED', 'MISSED'], true)) $status = '';
-if (!preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $from)) $from = '';
-if (!preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $to)) $to = '';
+if (!preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $from) || !checkdate((int)substr($from, 5, 2), (int)substr($from, 8, 2), (int)substr($from, 0, 4))) $from = '';
+if (!preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $to) || !checkdate((int)substr($to, 5, 2), (int)substr($to, 8, 2), (int)substr($to, 0, 4))) $to = '';
 
 try {
     $pdo = new PDO($config['dsn'], $config['db_user'], $config['db_pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
