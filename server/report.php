@@ -39,7 +39,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     throw new InvalidArgumentException('بازه ماه انتخاب‌شده معتبر نیست.');
                 }
                 $timezone = new DateTimeZone($config['timezone'] ?? 'Asia/Tehran');
-                $cutoff = (new DateTimeImmutable('now', $timezone))->modify('-' . $months . ' months');
+                $now = new DateTimeImmutable('now', $timezone);
+                $targetMonth = $now->modify('first day of this month')->modify('-' . $months . ' months');
+                $targetDay = min((int)$now->format('j'), (int)$targetMonth->format('t'));
+                $cutoff = $targetMonth
+                    ->setDate((int)$targetMonth->format('Y'), (int)$targetMonth->format('n'), $targetDay)
+                    ->setTime((int)$now->format('H'), (int)$now->format('i'), (int)$now->format('s'));
                 $stmt = $cleanupPdo->prepare('DELETE FROM android_missed_calls WHERE call_time_epoch_ms >= ?');
                 $stmt->execute([$cutoff->getTimestamp() * 1000]);
                 $_SESSION['cleanup_message'] = number_format($stmt->rowCount()) . ' رکورد از تماس‌های ' . $months . ' ماه اخیر حذف شد؛ اطلاعات قدیمی‌تر باقی ماندند.';
