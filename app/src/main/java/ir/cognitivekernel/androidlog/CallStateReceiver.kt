@@ -52,7 +52,7 @@ class CallStateReceiver : BroadcastReceiver() {
         WorkManager.getInstance(context).beginUniqueWork(
             "missed-call-collect-now",
             ExistingWorkPolicy.APPEND_OR_REPLACE,
-            *requests.toTypedArray()
+            requests
         ).enqueue()
     }
 }
