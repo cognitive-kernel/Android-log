@@ -81,33 +81,36 @@ $date = (new DateTimeImmutable('@' . intdiv((int)$row['call_time_epoch_ms'], 100
 <?php endforeach; ?></tbody></table><?php endif; ?></section></main>
 <script>
 (() => {
-  const fa = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {year:'numeric',month:'numeric',day:'numeric'});
-  const fmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {year:'numeric',month:'long',day:'numeric'});
+  const timeZone = <?=json_encode($tz->getName(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)?>;
+  const fa = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {timeZone,year:'numeric',month:'numeric',day:'numeric'});
+  const greg = new Intl.DateTimeFormat('en-CA-u-nu-latn', {timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+  const fmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {timeZone,year:'numeric',month:'long',day:'numeric'});
   const weekdays = ['ش','ی','د','س','چ','پ','ج'];
-  const parts = d => Object.fromEntries(fa.formatToParts(d).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));
+  const parts = (formatter,d) => Object.fromEntries(formatter.formatToParts(d).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));
   const pad = n => String(n).padStart(2,'0');
-  const iso = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-  const fromIso = s => { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d,12); };
+  const iso = d => { const p=parts(greg,d); return p.year+'-'+pad(p.month)+'-'+pad(p.day); };
+  const fromIso = s => { const [y,m,d]=s.split('-').map(Number); return new Date(Date.UTC(y,m-1,d,12)); };
+  const jalaliParts = d => parts(fa,d);
   function monthDates(y,m) {
     const out=[];
-    const start=new Date(y+621,0,1,12), end=new Date(y+623,0,1,12);
-    for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){
-      const p=parts(d); if(p.year===y && p.month===m) out.push(new Date(d));
+    const start=new Date(Date.UTC(y+621,0,1,12)), end=new Date(Date.UTC(y+623,0,1,12));
+    for(let d=new Date(start);d<end;d.setUTCDate(d.getUTCDate()+1)){
+      const p=jalaliParts(d); if(p.year===y && p.month===m) out.push(new Date(d));
     }
     return out;
   }
   document.querySelectorAll('.date-wrap').forEach(wrap=>{
     const key=wrap.dataset.picker, hidden=document.getElementById(key), trigger=wrap.querySelector('.date-trigger'), panel=wrap.querySelector('.calendar');
     let view;
-    if(hidden.value){const d=fromIso(hidden.value);view=parts(d);} else {view=parts(new Date());}
+    if(hidden.value){const d=fromIso(hidden.value);view=jalaliParts(d);} else {view=jalaliParts(new Date());}
     function draw(){
       const dates=monthDates(view.year,view.month);
-      const first=dates[0], offset=(first.getDay()+1)%7;
+      const first=dates[0], offset=(first.getUTCDay()+1)%7;
       const selected=hidden.value;
       let html='<div class="cal-head"><button type="button" data-act="py">سال قبل</button><button type="button" data-act="pm">ماه قبل</button><span class="cal-title">'+view.year+' / '+view.month+'</span><button type="button" data-act="nm">ماه بعد</button><button type="button" data-act="ny">سال بعد</button></div><div class="cal-grid">';
       weekdays.forEach(x=>html+='<span class="weekday">'+x+'</span>');
       for(let i=0;i<offset;i++) html+='<span></span>';
-      dates.forEach(d=>{const p=parts(d), value=iso(d);html+='<button type="button" data-date="'+value+'" class="'+(value===selected?'selected':'')+'">'+p.day+'</button>';});
+      dates.forEach(d=>{const p=jalaliParts(d), value=iso(d);html+='<button type="button" data-date="'+value+'" class="'+(value===selected?'selected':'')+'">'+p.day+'</button>';});
       html+='</div>';panel.innerHTML=html;
     }
     function sync(){trigger.textContent=hidden.value?fmt.format(fromIso(hidden.value)):'انتخاب تاریخ';}
