@@ -55,7 +55,7 @@ function formatServerDate(string $value, IntlDateFormatter $fmt, DateTimeZone $t
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>گزارش تماس‌ها</title>
 <style>
-*{box-sizing:border-box}body{font-family:Tahoma,Arial;background:#f3f4f6;color:#111827;margin:0;padding:24px}.wrap{max-width:1400px;margin:auto}h1{font-size:22px}.panel{background:#fff;border-radius:10px;padding:16px;overflow:auto}.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:16px}.filters label,.date-field{display:flex;flex-direction:column;gap:6px}.filters input,.filters select,.filters button,.date-trigger{padding:10px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111827;min-height:39px}.filters input[type=text]{min-width:190px}.date-wrap{position:relative}.date-trigger{min-width:170px;text-align:right;cursor:pointer}.calendar{display:none;position:absolute;z-index:5;top:44px;right:0;width:290px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;padding:10px;box-shadow:0 8px 25px #0002}.calendar.open{display:block}.cal-head{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:8px}.cal-head button{border:1px solid #d1d5db;background:#f8fafc;border-radius:5px;padding:5px 8px;cursor:pointer}.cal-title{font-weight:bold;white-space:nowrap}.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.cal-grid span,.cal-grid button{text-align:center;padding:7px 2px;border:0;border-radius:5px;background:#fff}.cal-grid .weekday{font-size:11px;color:#64748b}.cal-grid button{cursor:pointer}.cal-grid button:hover{background:#dbeafe}.cal-grid button.selected{background:#1d4ed8;color:#fff}table{width:100%;border-collapse:collapse;min-width:950px}th,td{padding:12px;border-bottom:1px solid #e5e7eb;text-align:center;white-space:nowrap}th{background:#1f2937;color:#fff}tr:hover{background:#f9fafb}.muted{color:#6b7280;font-size:13px}.actions{display:flex;gap:12px;align-items:center}
+*{box-sizing:border-box}body{font-family:Tahoma,Arial;background:#f3f4f6;color:#111827;margin:0;padding:24px}.wrap{max-width:1400px;margin:auto}h1{font-size:22px}.panel{background:#fff;border-radius:10px;padding:16px;overflow:auto}.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:16px}.filters label,.date-field{display:flex;flex-direction:column;gap:6px}.filters input,.filters select,.filters button,.date-trigger{padding:10px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111827;min-height:39px}.filters input[type=text]{min-width:190px}.date-wrap{position:relative}.date-trigger{min-width:170px;text-align:right;cursor:pointer}.calendar{display:none;position:fixed;z-index:10000;width:290px;max-height: min(420px, calc(100vh - 16px));overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:9px;padding:10px;box-shadow:0 8px 25px #0002}.calendar.open{display:block}.cal-head{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:8px}.cal-head button{border:1px solid #d1d5db;background:#f8fafc;border-radius:5px;padding:5px 8px;cursor:pointer}.cal-title{font-weight:bold;white-space:nowrap}.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.cal-grid span,.cal-grid button{text-align:center;padding:7px 2px;border:0;border-radius:5px;background:#fff}.cal-grid .weekday{font-size:11px;color:#64748b}.cal-grid button{cursor:pointer}.cal-grid button:hover{background:#dbeafe}.cal-grid button.selected{background:#1d4ed8;color:#fff}table{width:100%;border-collapse:collapse;min-width:950px}th,td{padding:12px;border-bottom:1px solid #e5e7eb;text-align:center;white-space:nowrap}th{background:#1f2937;color:#fff}tr:hover{background:#f9fafb}.muted{color:#6b7280;font-size:13px}.actions{display:flex;gap:12px;align-items:center}
 </style>
 </head>
 <body><main class="wrap"><h1>گزارش تماس‌ها</h1><p class="muted">فیلتر تاریخ بر اساس تاریخ شمسی و منطقه زمانی سرور انجام می‌شود.</p><section class="panel">
@@ -113,8 +113,19 @@ $date = (new DateTimeImmutable('@' . intdiv((int)$row['call_time_epoch_ms'], 100
       dates.forEach(d=>{const p=jalaliParts(d), value=iso(d);html+='<button type="button" data-date="'+value+'" class="'+(value===selected?'selected':'')+'">'+p.day+'</button>';});
       html+='</div>';panel.innerHTML=html;
     }
+    function positionPanel(){
+      if(!panel.classList.contains('open'))return;
+      const r=trigger.getBoundingClientRect(), gap=6, width=290;
+      const height=Math.min(panel.scrollHeight, window.innerHeight-16);
+      const below=window.innerHeight-r.bottom-gap;
+      const top=below>=Math.min(height,260)||below>=r.top-8 ? r.bottom+gap : Math.max(8,r.top-height-gap);
+      panel.style.left=Math.max(8,Math.min(r.left,window.innerWidth-width-8))+'px';
+      panel.style.top=top+'px';
+    }
     function sync(){trigger.textContent=hidden.value?fmt.format(fromIso(hidden.value)):'انتخاب تاریخ';}
-    trigger.addEventListener('click',()=>{document.querySelectorAll('.calendar.open').forEach(x=>{if(x!==panel)x.classList.remove('open');});panel.classList.toggle('open');trigger.setAttribute('aria-expanded',panel.classList.contains('open'));draw();});
+    trigger.addEventListener('click',()=>{document.querySelectorAll('.calendar.open').forEach(x=>{if(x!==panel)x.classList.remove('open');});panel.classList.toggle('open');trigger.setAttribute('aria-expanded',panel.classList.contains('open'));draw();positionPanel();});
+    window.addEventListener('resize',positionPanel);
+    window.addEventListener('scroll',positionPanel,true);
     panel.addEventListener('click',e=>{
       e.preventDefault();
       e.stopPropagation();
@@ -128,7 +139,7 @@ $date = (new DateTimeImmutable('@' . intdiv((int)$row['call_time_epoch_ms'], 100
           view.year=Math.floor(monthIndex/12);
           view.month=((monthIndex%12)+12)%12+1;
         }
-        draw();return;
+        draw();positionPanel();return;
       }
       if(b.dataset.date){hidden.value=b.dataset.date;sync();panel.classList.remove('open');trigger.setAttribute('aria-expanded','false');}
     });
