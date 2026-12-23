@@ -5,6 +5,60 @@ $configPath = getenv('ANDROID_LOG_CONFIG') ?: __DIR__ . '/config.php';
 if (!is_file($configPath)) { http_response_code(500); exit('تنظیمات گزارش تعریف نشده است.'); }
 $config = require $configPath;
 
+session_start();
+if (empty($_SESSION['cleanup_csrf'])) {
+    $_SESSION['cleanup_csrf'] = bin2hex(random_bytes(32));
+}
+$cleanupMessage = (string)($_SESSION['cleanup_message'] ?? '');
+unset($_SESSION['cleanup_message']);
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'cleanup_calls') {
+    $csrf = (string)($_POST['csrf_token'] ?? '');
+    if ($csrf === '' || !hash_equals((string)$_SESSION['cleanup_csrf'], $csrf) || ($_POST['confirm_delete'] ?? '') !== 'yes') {
+        http_response_code(403);
+        exit('درخواست معتبر نیست؛ صفحه را تازه‌سازی کنید.');
+    }
+    $configuredAdminToken = trim((string)($config['admin_delete_token'] ?? ''));
+    $submittedAdminToken = trim((string)($_POST['admin_token'] ?? ''));
+    if ($configuredAdminToken === '' || $configuredAdminToken === 'CHANGE_ME' ||
+        $submittedAdminToken === '' || !hash_equals($configuredAdminToken, $submittedAdminToken)) {
+        $_SESSION['cleanup_message'] = 'رمز مدیریت حذف اطلاعات صحیح نیست یا در تنظیمات سرور تعریف نشده است.';
+    } else {
+        try {
+            $cleanupPdo = new PDO($config['dsn'], $config['db_user'], $config['db_pass'], [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_EMULATE_PREPARES => false,
+            ]);
+            $scope = (string)($_POST['cleanup_scope'] ?? '');
+            if ($scope === 'all') {
+                $deleted = $cleanupPdo->exec('DELETE FROM android_missed_calls');
+                $_SESSION['cleanup_message'] = number_format((int)$deleted) . ' رکورد حذف شد؛ تمام اطلاعات تماس پاک شدند.';
+            } elseif ($scope === 'recent') {
+                $months = filter_var($_POST['months'] ?? null, FILTER_VALIDATE_INT);
+                if ($months === false || $months < 1 || $months > 60) {
+                    throw new InvalidArgumentException('بازه ماه انتخاب‌شده معتبر نیست.');
+                }
+                $timezone = new DateTimeZone($config['timezone'] ?? 'Asia/Tehran');
+                $now = new DateTimeImmutable('now', $timezone);
+                $targetMonth = $now->modify('first day of this month')->modify('-' . $months . ' months');
+                $targetDay = min((int)$now->format('j'), (int)$targetMonth->format('t'));
+                $cutoff = $targetMonth
+                    ->setDate((int)$targetMonth->format('Y'), (int)$targetMonth->format('n'), $targetDay)
+                    ->setTime((int)$now->format('H'), (int)$now->format('i'), (int)$now->format('s'));
+                $stmt = $cleanupPdo->prepare('DELETE FROM android_missed_calls WHERE call_time_epoch_ms >= ?');
+                $stmt->execute([$cutoff->getTimestamp() * 1000]);
+                $_SESSION['cleanup_message'] = number_format($stmt->rowCount()) . ' رکورد از تماس‌های ' . $months . ' ماه اخیر حذف شد؛ اطلاعات قدیمی‌تر باقی ماندند.';
+            } else {
+                throw new InvalidArgumentException('نوع حذف انتخاب‌شده معتبر نیست.');
+            }
+        } catch (Throwable $e) {
+            $_SESSION['cleanup_message'] = 'حذف اطلاعات انجام نشد. تنظیمات پایگاه داده و انتخاب‌ها را بررسی کنید.';
+        }
+    }
+    header('Location: report.php');
+    exit;
+}
+
 $direction = strtoupper(trim((string)($_GET['direction'] ?? '')));
 $status = strtoupper(trim((string)($_GET['status'] ?? '')));
 $number = trim((string)($_GET['number'] ?? ''));
@@ -58,7 +112,21 @@ function formatServerDate(string $value, IntlDateFormatter $fmt, DateTimeZone $t
 *{box-sizing:border-box}body{font-family:Tahoma,Arial;background:#f3f4f6;color:#111827;margin:0;padding:24px}.wrap{max-width:1400px;margin:auto}h1{font-size:22px}.panel{background:#fff;border-radius:10px;padding:16px;overflow:auto}.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:16px}.filters label,.date-field{display:flex;flex-direction:column;gap:6px}.filters input,.filters select,.filters button,.date-trigger{padding:10px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111827;min-height:39px}.filters input[type=text]{min-width:190px}.date-wrap{position:relative}.date-trigger{min-width:170px;text-align:right;cursor:pointer}.calendar{display:none;position:absolute;z-index:5;top:44px;right:0;width:290px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;padding:10px;box-shadow:0 8px 25px #0002}.calendar.open{display:block}.cal-head{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:8px}.cal-head button{border:1px solid #d1d5db;background:#f8fafc;border-radius:5px;padding:5px 8px;cursor:pointer}.cal-title{font-weight:bold;white-space:nowrap}.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.cal-grid span,.cal-grid button{text-align:center;padding:7px 2px;border:0;border-radius:5px;background:#fff}.cal-grid .weekday{font-size:11px;color:#64748b}.cal-grid button{cursor:pointer}.cal-grid button:hover{background:#dbeafe}.cal-grid button.selected{background:#1d4ed8;color:#fff}table{width:100%;border-collapse:collapse;min-width:950px}th,td{padding:12px;border-bottom:1px solid #e5e7eb;text-align:center;white-space:nowrap}th{background:#1f2937;color:#fff}tr:hover{background:#f9fafb}.muted{color:#6b7280;font-size:13px}.actions{display:flex;gap:12px;align-items:center}
 </style>
 </head>
-<body><main class="wrap"><h1>گزارش تماس‌ها</h1><p class="muted">فیلتر تاریخ بر اساس تاریخ شمسی و منطقه زمانی سرور انجام می‌شود.</p><section class="panel">
+<body><main class="wrap"><h1>گزارش تماس‌ها</h1><p class="muted">فیلتر تاریخ بر اساس تاریخ شمسی و منطقه زمانی سرور انجام می‌شود.</p><?php if ($cleanupMessage !== ''): ?><p role="status"><?=e($cleanupMessage)?></p><?php endif; ?>
+<section class="panel" style="margin-bottom:16px">
+<h2 style="font-size:17px;margin-top:0">پاک‌سازی اطلاعات تماس</h2>
+<form method="post" class="filters" id="cleanup-form">
+<input type="hidden" name="action" value="cleanup_calls">
+<input type="hidden" name="csrf_token" value="<?=e($_SESSION['cleanup_csrf'])?>">
+<label>نوع حذف<select name="cleanup_scope" id="cleanup-scope" required><option value="recent">تماس‌های چند ماه اخیر</option><option value="all">تمام اطلاعات تماس</option></select></label>
+<label id="cleanup-months-label">تعداد ماه<select name="months"><?php for ($m = 1; $m <= 60; $m++): ?><option value="<?=$m?>" <?=$m===3?'selected':''?>><?=$m?> ماه اخیر</option><?php endfor; ?></select></label>
+<label>رمز مدیریت حذف<input type="password" name="admin_token" autocomplete="current-password" required></label>
+<label style="flex-direction:row;align-items:center"><input type="checkbox" name="confirm_delete" value="yes" required> حذف اطلاعات انتخاب‌شده را تأیید می‌کنم</label>
+<button type="submit" style="background:#991b1b;color:#fff;border-color:#991b1b">حذف اطلاعات</button>
+</form>
+<p class="muted">حذف اطلاعات برگشت‌پذیر نیست. در حالت چند ماه اخیر، تماس‌های قدیمی‌تر از بازه انتخابی حفظ می‌شوند.</p>
+</section>
+<section class="panel">
 <form method="get" class="filters" id="filters">
 <div class="date-field"><span>از تاریخ</span>
 <div class="date-wrap" data-picker="from"><button type="button" class="date-trigger" aria-expanded="false">انتخاب تاریخ</button><div class="calendar"></div></div>
@@ -80,6 +148,22 @@ $date = (new DateTimeImmutable('@' . intdiv((int)$row['call_time_epoch_ms'], 100
 <tr><td><?=e($row['owner_number'])?></td><td><?=e($row['caller_number'])?></td><td><?=e($row['caller_name'] ?? '')?></td><td><?=$row['call_direction']==='INCOMING'?'ورودی':'خروجی'?></td><td><?=$row['call_status']==='MISSED'?'ازدست‌رفته / بدون پاسخ':'پاسخ‌داده‌شده'?></td><td><?=e($fmt->format($date))?></td><td><?=e(formatServerDate((string)$row['received_at'], $fmt, $tz))?></td></tr>
 <?php endforeach; ?></tbody></table><?php endif; ?></section></main>
 <script>
+(() => {
+  const cleanupForm=document.getElementById('cleanup-form');
+  const scope=document.getElementById('cleanup-scope');
+  const monthsLabel=document.getElementById('cleanup-months-label');
+  function updateCleanupFields(){
+    const all=scope.value==='all';
+    monthsLabel.style.display=all?'none':'flex';
+  }
+  scope.addEventListener('change',updateCleanupFields);
+  updateCleanupFields();
+  cleanupForm.addEventListener('submit',event=>{
+    if(!window.confirm(scope.value==='all'
+      ? 'تمام تماس‌های ذخیره‌شده برای همیشه حذف شوند؟'
+      : 'تماس‌های بازه انتخاب‌شده حذف شوند؟')) event.preventDefault();
+  });
+})();
 (() => {
   const timeZone = <?=json_encode($tz->getName(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)?>;
   const fa = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {timeZone,year:'numeric',month:'numeric',day:'numeric'});
